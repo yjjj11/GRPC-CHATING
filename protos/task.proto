@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package task;
+
+// 请求和响应消息定义
+message TaskRequest {
+  string task_id = 1;
+  string description = 2;
+}
+
+message TaskResponse {
+  string task_id = 1;
+  string result = 2;
+}
+
+// 任务分配服务
+service TaskService {
+  rpc AssignTask(TaskRequest) returns (TaskResponse);
+}
+
+// 任务处理服务
+service ProcessingService {
+  rpc ProcessTask(TaskRequest) returns (TaskResponse);
+}
+
+// 结果存储服务
+service StorageService {
+  rpc StoreResult(TaskResponse) returns (TaskResponse);
+}
+

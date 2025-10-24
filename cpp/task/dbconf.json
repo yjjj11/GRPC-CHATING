@@ -1,0 +1,11 @@
+{
+  "ip": "127.0.0.1",
+  "port": 3306,
+  "userName": "root",
+  "password": "1438354393Qqq!",
+  "dbName": "grpc",
+  "minSize": 5,
+  "maxSize": 10,
+  "maxIdleTime": 5000,
+  "timeout": 1000
+}

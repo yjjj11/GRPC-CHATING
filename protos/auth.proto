@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package auth;
+
+// 登录请求
+message LoginRequest {
+  string user_id = 1;
+  string password = 2;
+}
+
+// 登录响应
+message LoginResponse {
+  bool success = 1;
+  string message = 2;
+  string token=3;//
+}
+// 注册请求（包含用户基本信息）
+message RegisterRequest {
+  string user_id = 1;       // 用户名（唯一）
+  string password = 2;      // 密码
+  string name = 3;          // 姓名（可选）
+  string email = 4;         // 邮箱（可选）
+}
+
+// 注册响应
+message RegisterResponse {
+  bool success = 1;
+  string message = 2;       // 成功/失败原因
+}
+message AuthInfo{
+  string user_id=1;
+  string token=2;
+}
+message AuthInfoRes{
+  bool success =1;
+  string message =2;
+}
+// 身份验证服务定义
+service AuthService {
+  // 用户登录
+  rpc Login(LoginRequest) returns (LoginResponse);
+  rpc Register (RegisterRequest) returns (RegisterResponse);
+  rpc verifyToken(AuthInfo) returns (AuthInfoRes);
+}
+

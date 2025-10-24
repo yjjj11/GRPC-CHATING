@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package user;
+
+// 导入认证相关消息（若需要验证Token）
+import "auth.proto";
+
+message GetAllUserRequest {
+  string token = 1;      // 登录用户的Token（用于验证权限）
+  string current_user_id = 2;  // 当前登录用户ID（避免选择自己）
+}
+
+// 用户服务接口
+service UserService {
+  // 原有：查询单个用户信息
+  rpc GetUser (UserRequest) returns (UserResponse);
+  
+  // 新增：服务器端流接口，返回所有用户信息
+  rpc GetAllUser (GetAllUserRequest) returns (stream UserResponse);
+}
+
+// 原有消息定义（保持不变）
+message UserRequest {
+  string user_id = 1;
+  string token = 2;
+}
+
+message UserResponse {
+  string user_id = 1;
+  string name = 2;
+  string email = 3;
+}
