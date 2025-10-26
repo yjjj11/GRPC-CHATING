@@ -12,6 +12,7 @@
 #include "user.grpc.pb.h"
 #include "chat.grpc.pb.h"
 #include <cstdio>  
+#include"Tui.h"
 #include <limits>
 #include"kafka_consumer.h"
 // 新增：包含终端工具头文件（确保存在）
@@ -74,9 +75,10 @@ public:
     }
 
     // 查询用户信息（需登录）（保持不变）
-    void GetUserInfo() {
+    void GetUserInfo(TUI& ui) {  // 新增参数：TUI对象，用于调用视图
         if (!is_logged_in_) {
-            std::cout << "请先登录！" << std::endl;
+            // 未登录：直接调用视图显示提示
+            ui.ShowUserInfo("用户信息", "", "", "", "请先登录！");
             return;
         }
 
@@ -89,12 +91,19 @@ public:
         Status user_status = user_stub_->GetUser(&user_context, user_request, &user_response);
         
         if (user_status.ok()) {
-            std::cout << "----- 用户信息 -----" << std::endl;
-            std::cout << "用户ID: " << current_user_id_ << std::endl;
-            std::cout << "姓名: " << user_response.name() << std::endl;
-            std::cout << "邮箱: " << user_response.email() << std::endl;
+            // 成功：传递用户信息给视图
+            ui.ShowUserInfo(
+                "用户信息",
+                current_user_id_,    // 用户ID
+                user_response.name(), // 姓名
+                user_response.email() // 邮箱
+                // 无错误信息
+            );
         } else {
-            std::cout << "查询失败: " << user_status.error_message() << std::endl;
+            // 失败：传递错误信息
+            std::string error_msg = user_status.error_message();
+            ui.ShowUserInfo("用户信息", "", "", "", error_msg);
+            
             // 若Token无效，强制退出登录
             if (user_status.error_code() == grpc::StatusCode::UNAUTHENTICATED) {
                 Logout();
@@ -103,7 +112,7 @@ public:
     }
 
     // 注册操作（保持不变）
-    void Register(const std::string& user_id, const std::string& password, 
+    bool Register(const std::string& user_id, const std::string& password, 
                  const std::string& name, const std::string& email) {
         auth::RegisterRequest request;
         request.set_user_id(user_id);
@@ -117,8 +126,10 @@ public:
 
         if (status.ok()) {
             std::cout << "注册结果: " << response.message() << std::endl;
+            return true;
         } else {
             std::cout << "注册失败: " << status.error_message() << std::endl;
+            return false;
         }
     }
 
@@ -126,14 +137,13 @@ public:
     bool IsLoggedIn() const { return is_logged_in_; }
 
     // 修复GetAllUserList：删除UserInfo，统一用UserResponse
-    void GetAllUserList() {
-        std::vector<user::UserResponse> user_list;
+    void GetAllUserList(TUI& ui) {
         if (!is_logged_in_) {
-            std::cout << "请先登录！" << std::endl;
+            ui.ShowUserInfo("用户列表", "", "", "", "请先登录！");
             return;
         }
-        system("clear");
 
+        std::vector<user::UserResponse> user_list;
         GetAllUserRequest request;
         request.set_token(current_token_);
         request.set_current_user_id(current_user_id_);
@@ -145,63 +155,14 @@ public:
         }
         Status status = stream->Finish();
         if (!status.ok()) {
-            std::cout << "获取用户列表失败：" << status.error_message() << std::endl;
-            user_list.clear();
+            ui.ShowUserInfo("用户列表", "", "", "", "获取用户列表失败：" + status.error_message());
+            return;
         }
 
-        system("clear");
-        std::cout << "===== 可选聊天对象列表 =====" << std::endl;
-        std::cout << std::left
-                << std::setw(30) << "用户ID"
-                << std::setw(40) << "姓名"
-                << std::setw(50) << "邮箱"
-                << std::endl;
-        std::cout << "=================================================================" << std::endl;
-        for (const auto& user : user_list) {
-            std::cout << std::left
-                    << std::setw(30) << user.user_id()
-                    << std::setw(40) << user.name()
-                    << std::setw(50) << user.email()
-                    << std::endl;
-        }
-        std::cout << "=================================================================" << std::endl;
-
-        std::cout << "请选择聊天类型：" << std::endl;
-        std::cout << "1. 单人聊天（选择上方用户ID）" << std::endl;
-        std::cout << "2. 群聊（输入群名，需以group_开头）" << std::endl;
-        std::cout << "3. 返回主菜单" << std::endl;
-        std::cout << "请输入操作编号 (1/2/3): ";
-        
-        int choice;
-        std::cin >> choice;
-        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-
-        switch (choice) {
-            case 1: {
-                std::string peer_id;
-                std::cout << "请输入聊天对象的用户ID(输入exit退出): ";
-                std::getline(std::cin, peer_id);
-                if (peer_id != "exit") {
-                    EnterChat(peer_id);
-                }
-                break;
-            }
-            case 2: {
-                std::string group_name;
-                std::cout << "请输入群名（必须以group_开头，如group_tech）: ";
-                std::getline(std::cin, group_name);
-                if (group_name.substr(0, 6) != "group_") {
-                    std::cout << "群名格式错误！必须以group_开头" << std::endl;
-                    return;
-                }
-                EnterGroupChat(group_name);
-                break;
-            }
-            case 3:
-                return;
-            default:
-                std::cout << "无效操作编号！" << std::endl;
-        }
+        std::string targetId = ui.ShowUserList(user_list);
+        if (targetId.empty()) return;
+        // 进入对应聊天
+        targetId.substr(0, 6) == "group_" ? EnterGroupChat(targetId) : EnterChat(targetId);
     }
 
     // 这个是单人聊天
@@ -367,120 +328,41 @@ int main() {
     std::shared_ptr<Channel> chat_channel = grpc::CreateChannel("localhost:50053", grpc::InsecureChannelCredentials());
     Client client(auth_channel, user_channel,chat_channel);
 
+    TUI ui;
     while (true) {
-        // 根据登录状态显示不同菜单（保持不变）
         if (!client.IsLoggedIn()) {
-            // 未登录：显示登录/注册菜单
-            std::cout << "===== 用户认证系统（未登录） =====" << std::endl;
-            std::cout << "1. 登录 (Login)" << std::endl;
-            std::cout << "2. 注册 (Register)" << std::endl;
-            std::cout << "请输入操作编号 (1/2): ";
+            int choice = ui.ShowMenu();
+            switch (choice) {
+                case 0:
+                    ui.ShowLogin([&client](const std::string& username, const std::string& password) {
+                        return client.Login(username, password);  // 匹配Login的2个参数
+                    });
+                    break;
+                case 1: 
+                    ui.ShowRegister([&client](const std::string& username, const std::string& password, const std::string& name, const std::string& email) {
+                        return client.Register(username, password, name, email);  // 匹配Register的4个参数
+                    });
+                    break;
+                case 2:  // 退出程序
+                    std::cout << "退出程序！" << std::endl;
+                    return 0;
+            }
         } else {
-            // 已登录：显示查询/退出菜单
-            std::cout << "===== 用户认证系统（已登录"<<client.user_id()<<"） =====" << std::endl;
-            std::cout << "1. 查询用户信息" << std::endl;
-            std::cout << "2. 进入实时聊天" << std::endl;  // 新增选项
-            std::cout << "3. 退出登录" << std::endl;
-            
-            std::cout << "请输入操作编号 (1/2/3): ";
-        }
-
-        // 读取用户选择（保持不变）
-        int choice;
-        std::cin >> choice;
-        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');  // 清除缓冲区
-
-        // 未登录状态的操作（保持不变）
-        if (!client.IsLoggedIn()) {
-            if (choice == 1) {
-                // 登录流程
-                std::string user_id, password;
-                std::cout << "\n----- 登录 -----" << std::endl;
-                std::cout << "请输入用户ID: ";
-                std::cin >> user_id;
-                std::cout << "请输入密码: ";
-                std::cin >> password;
-                std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-
-                std::cout << "\n正在登录..." << std::endl;
-                bool login_success = client.Login(user_id, password);
-
-                // 登录成功后清屏，下次循环显示已登录菜单
-                if (login_success) {
-                    std::cout << "\n按回车键进入用户菜单..." << std::endl;
-                    std::cin.get();
+            int choice = ui.ShowLoginMenu();
+            switch (choice) {
+                case 1:
+                    client.GetUserInfo(ui);
                     system("clear");
-                } else {
-                    // 登录失败，停留当前界面
-                    std::cout << "\n按回车键返回菜单..." << std::endl;
-                    std::cin.get();
+                    break;
+                case 2:
+                    client.GetAllUserList(ui);
+                    break;
+                case 3:
+                    client.Logout();
                     system("clear");
-                }
-            } 
-            else if (choice == 2) {
-                // 注册流程
-                std::string user_id, password, name, email;
-                std::cout << "\n----- 注册 -----" << std::endl;
-                std::cout << "请输入用户ID: ";
-                std::cin >> user_id;
-                std::cout << "请输入密码: ";
-                std::cin >> password;
-                std::cout << "请输入姓名: ";
-                std::cin >> name;
-                std::cout << "请输入邮箱: ";
-                std::cin >> email;
-                std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-
-                std::cout << "\n正在注册..." << std::endl;
-                client.Register(user_id, password, name, email);
-
-                // 注册后停留，按回车返回菜单
-                std::cout << "\n按回车键返回菜单..." << std::endl;
-                std::cin.get();
-                system("clear");
-            } 
-            else {
-                std::cout << "\n错误：请输入有效的操作编号 (1/2/3)" << std::endl;
-                std::cout << "\n按回车键返回菜单..." << std::endl;
-                std::cin.get();
-                system("clear");
-            }
-        } 
-        // 已登录状态的操作（保持不变）
-        else {
-            if (choice == 1) {
-                // 查询用户信息
-                std::cout << "\n----- 查询用户信息 -----" << std::endl;
-                client.GetUserInfo();
-
-                // 查询后停留，按回车返回已登录菜单
-                std::cout << "\n按回车键返回菜单..." << std::endl;
-                std::cin.get();
-                system("clear");
-            } 
-            else if (choice == 3) {
-                // 退出登录
-                client.Logout();
-
-                // 退出后清屏，下次循环显示未登录菜单
-                std::cout << "\n按回车键返回登录菜单..." << std::endl;
-                std::cin.get();
-                system("clear");
-            } 
-            else if (choice == 2) {
-                client.GetAllUserList();  // 进入聊天模式
-                std::cout << "\n按回车键返回菜单..." << std::endl;
-                std::cin.get();
-                system("clear");
-            }
-            else {
-                std::cout << "\n错误：请输入有效的操作编号 (1/2/3)" << std::endl;
-                std::cout << "\n按回车键返回菜单..." << std::endl;
-                std::cin.get();
-                system("clear");
+                    break;
             }
         }
     }
-
     return 0;
 }

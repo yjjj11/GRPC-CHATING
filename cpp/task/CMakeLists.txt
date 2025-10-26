@@ -116,6 +116,8 @@ endif()
 # -------------------------- 手动查找 cppkafka 头文件和库文件（核心修改） --------------------------
 find_library(CPPKAFKA_LIB cppkafka)
 find_library(RDKAFKA_LIB rdkafka)
+#----------------------------手动查找FTXUI库------------------------------------
+find_package(ftxui REQUIRED)
 #--------------------------添加自己定义的需要包含的cpp文件----------------------
 #添加一起编译的实现文件
 set(CONNECTION_POOL_SRCS
@@ -172,7 +174,11 @@ if(BUILD_TARGET STREQUAL "client" OR BUILD_TARGET STREQUAL "both")
         ${_PROTOBUF_LIBPROTOBUF}
         ${CPPKAFKA_LIB}
         ${RDKAFKA_LIB}
+	ftxui::screen
+	ftxui::dom
+  	ftxui::component
     )
+
     message(STATUS "✅ 已启用客户端编译：${CLIENT_TARGET}")
 endif()
 
